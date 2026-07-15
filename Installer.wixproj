@@ -1,0 +1,31 @@
+<Project Sdk="WixToolset.Sdk/6.0.1">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <TargetName>YTB-Audio-Downloader</TargetName>
+    <Platform>x64</Platform>
+    <!-- Pass both UI constant and harvest root -->
+    <DefineConstants>WIXUI_INSTALLDIR=INSTALLFOLDER;HarvestDir=$(MSBuildProjectDirectory)\dist\YTB-Audio-Downloader</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="6.0.1" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="6.0.1" />
+    <PackageReference Include="WixToolset.Heat" Version="4.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Wix Include="Product.wxs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- NOTE: use forward slashes in v4 -->
+    <HarvestDirectory Include="dist/YTB-Audio-Downloader">
+      <ComponentGroupName>AppFiles</ComponentGroupName>
+      <DirectoryRefId>INSTALLFOLDER</DirectoryRefId>
+      <PreprocessorVariable>var.HarvestDir</PreprocessorVariable>
+      <SuppressCom>true</SuppressCom>
+      <SuppressRegistry>true</SuppressRegistry>
+      <SuppressRootDirectory>true</SuppressRootDirectory>
+    </HarvestDirectory>
+  </ItemGroup>
+</Project>
