@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=YTB Audio Downloader
+Comment=Download audio from YouTube as MP3
+Exec=AppRun
+Icon=YTB-Audio-Downloader
+Categories=AudioVideo;Audio;Network;
+Terminal=false

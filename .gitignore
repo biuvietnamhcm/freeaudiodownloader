@@ -1,0 +1,28 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# --- PyInstaller build output ---
+build/
+dist/
+*.spec.bak
+
+# --- Bundled ffmpeg fetched at build time (see `make fetch-ffmpeg`) ---
+internal/
+
+# --- .NET / WiX (Windows MSI build output) ---
+bin/
+obj/
+*.msi
+*.wixpdb
+
+# --- OS cruft ---
+.DS_Store
+Thumbs.db
+
+# --- Editors ---
+.vscode/
+.idea/

@@ -3,16 +3,11 @@ from __future__ import annotations
 import os
 import sys
 import threading
-import queue
-import shutil
 import platform
-import tempfile
-import zipfile
 import time
 import tkinter as tk
 from pathlib import Path
 from typing import Dict, Any, Optional
-import math
 
 try:
     import customtkinter as ctk
@@ -24,15 +19,16 @@ except ImportError:
 import requests
 import yt_dlp
 
+from ffmpeg_utils import ensure_ffmpeg
+
 # Configure CustomTkinter appearance
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 # ---------------------------
-# Utilities (from original)
+# Utilities
 # ---------------------------
 APP_DIR = Path(getattr(sys, '_MEIPASS', Path.cwd()))
-BUNDLE_FFMPEG_BIN = APP_DIR / 'ffmpeg' / 'bin'
 
 def human_bytes(n: Optional[float]) -> str:
     if n is None:
@@ -44,48 +40,6 @@ def human_bytes(n: Optional[float]) -> str:
         n /= 1024.0
         i += 1
     return f"{n:.1f} {units[i]}"
-
-def ensure_ffmpeg_windows(dest_root: Path) -> Optional[Path]:
-    """Ensure ffmpeg/ffprobe exist. If not, download a known-good static build on Windows."""
-    if shutil.which('ffmpeg') and shutil.which('ffprobe'):
-        return None
-
-    dest_bin = dest_root / 'bin'
-    ffmpeg_exe = dest_bin / 'ffmpeg.exe'
-    ffprobe_exe = dest_bin / 'ffprobe.exe'
-    if ffmpeg_exe.exists() and ffprobe_exe.exists():
-        return dest_root / 'bin'
-
-    dest_bin.mkdir(parents=True, exist_ok=True)
-
-    url = 'https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip'
-    
-    try:
-        with tempfile.TemporaryDirectory() as tmpd:
-            tmp_zip = Path(tmpd) / 'ffmpeg.zip'
-            with requests.get(url, stream=True, timeout=60) as r:
-                r.raise_for_status()
-                with open(tmp_zip, 'wb') as f:
-                    for chunk in r.iter_content(chunk_size=1 << 20):
-                        if chunk:
-                            f.write(chunk)
-
-            with zipfile.ZipFile(tmp_zip) as z:
-                z.extractall(tmpd)
-
-            root = next((Path(tmpd) / p for p in os.listdir(tmpd) if str(p).lower().startswith('ffmpeg')), None)
-            if not root:
-                raise RuntimeError('ffmpeg archive extracted but content not found.')
-            src_bin = root / 'bin'
-            if not src_bin.exists():
-                src_bin = root
-
-            shutil.copy2(src_bin / 'ffmpeg.exe', ffmpeg_exe)
-            shutil.copy2(src_bin / 'ffprobe.exe', ffprobe_exe)
-            return dest_root / 'bin'
-    except Exception as e:
-        print(f"ffmpeg download attempt failed: {e}")
-        raise RuntimeError('Unable to auto-download ffmpeg. Install it and restart the app.')
 
 # ---------------------------
 # Download Worker (from original)
@@ -339,27 +293,17 @@ class YTBAudioDownloaderPro:
         intro.show_intro()
         
     def setup_ffmpeg(self):
+        """Locate ffmpeg/ffprobe, falling back to an automatic download
+        (Windows/Linux) if they aren't bundled or on PATH."""
         try:
-            if platform.system() == 'Windows':
-                bundle = BUNDLE_FFMPEG_BIN
-            # Prefer the bundled binaries
-                if (bundle / 'ffmpeg.exe').exists() and (bundle / 'ffprobe.exe').exists():
-                    self.ffmpeg_dir = bundle
-                    print(f'Using bundled ffmpeg at: {bundle}')
-                    return
-            # Fallback: system PATH
-                if shutil.which('ffmpeg') and shutil.which('ffprobe'):
-                    self.ffmpeg_dir = None
-                    print('Using system ffmpeg from PATH')
-                    return
-            # Final: clear message, no download
-                raise RuntimeError('FFmpeg not found. Please include ffmpeg/bin in the app folder.')
+            self.ffmpeg_dir = ensure_ffmpeg(APP_DIR / 'ffmpeg', log=print)
+            if self.ffmpeg_dir:
+                print(f'Using ffmpeg at: {self.ffmpeg_dir}')
             else:
-                # macOS/Linux – rely on system ffmpeg
-                if not (shutil.which('ffmpeg') and shutil.which('ffprobe')):
-                    print('ffmpeg not found on PATH. Please install ffmpeg via your package manager.')
+                print('Using system ffmpeg from PATH')
         except Exception as e:
             print(f'ffmpeg setup failed: {e}')
+            self.ffmpeg_dir = None
     
     def show_main_app(self):
         # Show and setup main window
