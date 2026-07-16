@@ -1,12 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from PyInstaller.utils.hooks import collect_all
+datas, binaries, hiddenimports = collect_all("PIL")
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[],
-    datas=[('internal/ffmpeg', 'ffmpeg'), ('logo.ico', '.')],
-    hiddenimports=[],
+    binaries=binaries,
+    datas=datas + [
+        ('internal/ffmpeg', 'ffmpeg'),
+        ('logo.ico', '.'),
+        ('assets', 'assets'),
+    ],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Changed
+- **Complete UI redesign.** Replaced the mismatched corner-radii, ad-hoc
+  bootstrap-style colors, and manual hover-event bindings with a single
+  consistent design system: one indigo/violet accent theme (with a working
+  Light/Dark toggle), consistent card and button styling, a real progress
+  bar, and a status indicator. Added a new brand mark (`assets/app_icon.png`,
+  regenerated `logo.ico`) to match.
+- Replaced the old "hacker terminal" boot sequence (per-frame font/color
+  recreation, fake "system check" lines) with a short, lightweight opacity
+  fade — cheaper to render and less likely to stutter on low-end machines.
+- Download progress/log updates are now always dispatched through
+  `root.after(...)`, so worker-thread callbacks never touch Tk widgets
+  directly (previously a latent thread-safety issue). Log lines are also
+  throttled to a few updates per second instead of one per progress-hook
+  tick, so fast downloads no longer flood and slow down the log widget.
+- Window is now resizable with a sane minimum size and a responsive grid
+  layout, so the app holds up at both small and large window sizes.
+
 ### Added
 - `Makefile` with cross-platform build targets — `make build` auto-detects the
   host OS and produces a Windows `.msi` or a Linux app/AppImage accordingly.
