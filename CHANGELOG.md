@@ -16,6 +16,13 @@
   changelog, and a proper `README.md`.
 
 ### Fixed
+- **Crash on Linux/macOS at startup**: `iconbitmap()` was called unconditionally
+  with a `.ico` file. Tk's `iconbitmap` only accepts native `.ico` on Windows —
+  on Linux/macOS it expects an X11 XBM bitmap and raises `TclError: bitmap
+  "...logo.ico" not defined`. Added `set_window_icon()`, which uses
+  `iconbitmap` on Windows and converts the icon via Pillow + `iconphoto`
+  everywhere else. Verified against a real Tk session on Linux (Xvfb): the
+  old code reproduces the exact crash, the new code doesn't.
 - The Windows ffmpeg auto-downloader existed in the source but was never
   actually called — on a machine without ffmpeg on `PATH`, the app would
   fail with "FFmpeg not found" instead of downloading it. It's now wired up

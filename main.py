@@ -41,6 +41,27 @@ def human_bytes(n: Optional[float]) -> str:
         i += 1
     return f"{n:.1f} {units[i]}"
 
+def set_window_icon(window) -> None:
+    """Set a window's icon in a way that works on every platform.
+
+    Tk's ``iconbitmap`` only accepts the native .ico format on Windows; on
+    Linux/macOS it expects an X11 XBM bitmap and raises TclError if handed
+    a .ico file. Everywhere else, convert it via Pillow and use
+    ``iconphoto`` instead, which is the portable equivalent.
+    """
+    icon_path = APP_DIR / "logo.ico"
+    try:
+        if platform.system() == "Windows":
+            window.iconbitmap(str(icon_path))
+        else:
+            from PIL import Image, ImageTk
+            icon_image = ImageTk.PhotoImage(Image.open(icon_path))
+            window.iconphoto(True, icon_image)
+            # Keep a reference alive - Tk drops the icon if it's garbage collected.
+            window._icon_image_ref = icon_image
+    except Exception as e:
+        print(f"Could not set window icon: {e}")
+
 # ---------------------------
 # Download Worker (from original)
 # ---------------------------
@@ -116,7 +137,7 @@ class IntroAnimation:
         # Create intro window
         self.intro_window = ctk.CTkToplevel()
         self.intro_window.title("")
-        self.intro_window.iconbitmap(str(APP_DIR / "logo.ico"))
+        set_window_icon(self.intro_window)
         self.intro_window.geometry("800x600")
         self.intro_window.configure(fg_color="#000000")
         self.intro_window.resizable(False, False)
@@ -275,7 +296,7 @@ class YTBAudioDownloaderPro:
         self.root = ctk.CTk()
         self.root.title("mintdangw ytb audio downloader | v1.0 25/08/25")
         self.root.geometry("900x700")
-        self.root.iconbitmap(str(APP_DIR / "logo.ico"))
+        set_window_icon(self.root)
         self.root.configure(fg_color="#1a1a1a")
         
         # Hide main window initially
