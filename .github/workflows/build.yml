@@ -48,3 +48,32 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.AppImage
+
+  # Only runs when the trigger was an actual "vX.Y.Z" tag push (not a manual
+  # workflow_dispatch run), and only after both builds above have succeeded.
+  release:
+    needs: [windows-msi, linux-app]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # required so the default GITHUB_TOKEN can create a release
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect release files
+        run: |
+          mkdir -p release-files
+          find artifacts -type f \( -name "*.msi" -o -name "*.tar.gz" -o -name "*.AppImage" \) \
+            -exec cp {} release-files/ \;
+          echo "Files that will be attached to the release:"
+          ls -la release-files
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true
