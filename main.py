@@ -5,6 +5,7 @@ import sys
 import threading
 import platform
 import time
+import tkinter as tk
 from pathlib import Path
 from typing import Dict, Any, Optional, Callable
 
@@ -23,12 +24,11 @@ from ffmpeg_utils import ensure_ffmpeg
 # ---------------------------------------------------------------------------
 # Design system
 # ---------------------------------------------------------------------------
-# A single source of truth for color, type and spacing so every widget in the
-# app pulls from the same palette instead of one-off hex codes. Colors are
-# given as (light, dark) tuples wherever CustomTkinter supports it, which
-# lets the whole UI re-theme instantly when the appearance mode is switched.
+# Deliberately restrained: a plain, single-accent palette, small corner radii
+# and bordered "groupbox" style sections rather than floating cards, so the
+# app reads like an ordinary desktop utility instead of a themed web app.
 
-ctk.set_appearance_mode("Dark")
+ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("blue")  # base theme; overridden by COLORS below
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
@@ -56,47 +56,49 @@ def _mono_font_family() -> str:
 FONT = _font_family()
 MONO = _mono_font_family()
 
-# Indigo -> violet accent, matched to the app icon.
-ACCENT = "#6366F1"
-ACCENT_HOVER = ("#4F46E5", "#818CF8")
-ACCENT_PRESSED = ("#4338CA", "#6D6CF2")
+# A single muted steel-blue accent used sparingly — for the primary action
+# and small status indicators only, not for decoration.
+ACCENT = "#2E5A88"
+ACCENT_HOVER = ("#254A70", "#4A7DAD")
+ACCENT_PRESSED = ("#1D3B59", "#3D6690")
 
 COLORS = {
-    "bg_app": ("#F3F4F8", "#0B0D12"),
-    "bg_surface": ("#FFFFFF", "#141821"),
-    "bg_surface_alt": ("#F7F8FC", "#191D27"),
-    "bg_input": ("#EFF1F6", "#1B1F29"),
-    "border": ("#E4E6ED", "#232836"),
-    "border_strong": ("#D3D6E1", "#2E3444"),
-    "text": ("#171A21", "#F1F5F9"),
-    "text_secondary": ("#5B6472", "#9AA4B2"),
-    "text_muted": ("#9096A2", "#5B6472"),
+    "bg_app": ("#ECECEC", "#1E1E1E"),
+    "bg_header": ("#F5F5F5", "#242424"),
+    "bg_surface": ("#F7F7F7", "#262626"),
+    "bg_input": ("#FFFFFF", "#1B1B1B"),
+    "bg_statusbar": ("#E4E4E4", "#181818"),
+    "border": ("#C9C9C9", "#3A3A3A"),
+    "border_strong": ("#A8A8A8", "#4C4C4C"),
+    "text": ("#202020", "#E6E6E6"),
+    "text_secondary": ("#5A5A5A", "#ACACAC"),
+    "text_muted": ("#8A8A8A", "#767676"),
     "accent": ACCENT,
-    "accent_soft": ("#EEF0FE", "#1E2035"),
     "accent_hover": ACCENT_HOVER,
     "accent_pressed": ACCENT_PRESSED,
-    "success": ("#059669", "#34D399"),
-    "danger": ("#DC2626", "#F87171"),
-    "danger_hover": ("#FEE2E2", "#3A2230"),
-    "log_bg": ("#12141A", "#0B0D12"),
-    "log_border": ("#232836", "#1C202B"),
+    "success": ("#2A7A34", "#5CBE6A"),
+    "danger": ("#A43A32", "#E0776D"),
+    "danger_hover": ("#F3E1DF", "#3A2622"),
+    "log_bg": ("#FFFFFF", "#161616"),
+    "log_border": ("#C9C9C9", "#333333"),
 }
 
 LOG_TAG_COLORS = {
-    "info": ("#5B6472", "#9AA4B2"),
-    "success": ("#059669", "#34D399"),
-    "error": ("#DC2626", "#F87171"),
-    "accent": (ACCENT, ACCENT),
+    "info": ("#5A5A5A", "#ACACAC"),
+    "success": ("#2A7A34", "#5CBE6A"),
+    "error": ("#A43A32", "#E0776D"),
+    "accent": (ACCENT, "#5C8FBE"),
 }
 
-RADIUS_CARD = 16
-RADIUS_BTN = 10
-RADIUS_INPUT = 8
-RADIUS_PILL = 999
+RADIUS_PANEL = 4
+RADIUS_BTN = 3
+RADIUS_INPUT = 3
 
-PAD_OUTER = 20
-PAD_CARD = 18
+PAD_OUTER = 14
+PAD_GROUP = 14
 GAP = 10
+
+SIDEBAR_WIDTH = 250
 
 
 def human_bytes(n: Optional[float]) -> str:
@@ -298,18 +300,18 @@ class DLWorker(threading.Thread):
 # Splash screen
 # ---------------------------------------------------------------------------
 class SplashScreen:
-    """A brief, lightweight branded splash. Uses a plain opacity fade
-    (cheap on every machine) instead of per-frame font/color churn."""
+    """A brief, plain branded splash — a bordered box with the icon and
+    app name, no gradients or motion beyond a simple fade."""
 
-    WIDTH, HEIGHT = 420, 260
-    HOLD_MS = 550
+    WIDTH, HEIGHT = 380, 220
+    HOLD_MS = 450
 
     def __init__(self, parent, on_done: Callable[[], None], icon_image):
         self.on_done = on_done
         self.win = ctk.CTkToplevel(parent)
         self.win.title("")
         self.win.overrideredirect(True)
-        self.win.configure(fg_color="#0B0D12")
+        self.win.configure(fg_color=("#F7F7F7", "#202020"))
         set_window_icon(self.win)
 
         self.win.update_idletasks()
@@ -317,31 +319,37 @@ class SplashScreen:
         sy = (self.win.winfo_screenheight() - self.HEIGHT) // 2
         self.win.geometry(f"{self.WIDTH}x{self.HEIGHT}+{sx}+{sy}")
 
+        border = ctk.CTkFrame(
+            self.win, fg_color="transparent", border_width=1,
+            border_color=("#C9C9C9", "#3A3A3A"), corner_radius=0,
+        )
+        border.pack(expand=True, fill="both", padx=1, pady=1)
+
         try:
             self.win.attributes("-alpha", 0.0)
         except Exception:
             pass
 
-        content = ctk.CTkFrame(self.win, fg_color="transparent")
+        content = ctk.CTkFrame(border, fg_color="transparent")
         content.pack(expand=True, fill="both")
 
         if icon_image is not None:
-            ctk.CTkLabel(content, image=icon_image, text="").pack(pady=(48, 16))
+            ctk.CTkLabel(content, image=icon_image, text="").pack(pady=(44, 14))
         else:
             ctk.CTkLabel(
-                content, text="♪", font=ctk.CTkFont(family=FONT, size=40, weight="bold"),
+                content, text="♪", font=ctk.CTkFont(family=FONT, size=34, weight="bold"),
                 text_color=ACCENT,
-            ).pack(pady=(48, 16))
+            ).pack(pady=(44, 14))
 
         ctk.CTkLabel(
             content, text="Audio Downloader",
-            font=ctk.CTkFont(family=FONT, size=20, weight="bold"),
-            text_color="#F1F5F9",
+            font=ctk.CTkFont(family=FONT, size=17, weight="bold"),
+            text_color=("#202020", "#E6E6E6"),
         ).pack()
         ctk.CTkLabel(
             content, text="by mintdangw",
-            font=ctk.CTkFont(family=FONT, size=12),
-            text_color="#5B6472",
+            font=ctk.CTkFont(family=FONT, size=11),
+            text_color=("#8A8A8A", "#767676"),
         ).pack(pady=(3, 0))
 
         fade_window(self.win, 1.0, self._on_fade_in_done)
@@ -361,8 +369,8 @@ class AudioDownloaderApp:
     def __init__(self):
         self.root = ctk.CTk()
         self.root.title("Audio Downloader")
-        self.root.geometry("940x820")
-        self.root.minsize(780, 700)
+        self.root.geometry("900x680")
+        self.root.minsize(820, 600)
         self.root.resizable(True, True)
         self.root.configure(fg_color=COLORS["bg_app"])
         set_window_icon(self.root)
@@ -374,9 +382,10 @@ class AudioDownloaderApp:
 
         self.worker: Optional[DLWorker] = None
         self.ffmpeg_dir: Optional[Path] = None
+        self.theme_var = tk.StringVar(value="Light")
 
-        self.icon_header = load_icon_image(36)
-        self.icon_splash = load_icon_image(88)
+        self.icon_header = load_icon_image(22)
+        self.icon_splash = load_icon_image(72)
 
         self.setup_ffmpeg()
 
@@ -402,7 +411,7 @@ class AudioDownloaderApp:
         self.root.focus_force()
 
         self.root.update_idletasks()
-        w, h = 940, 820
+        w, h = 900, 680
         x = (self.root.winfo_screenwidth() - w) // 2
         y = (self.root.winfo_screenheight() - h) // 2
         self.root.geometry(f"{w}x{h}+{x}+{y}")
@@ -414,13 +423,7 @@ class AudioDownloaderApp:
     # Small style helpers — every widget pulls from these so the whole
     # app stays visually consistent instead of drifting per-section.
     # ------------------------------------------------------------------
-    def _card(self, parent, **kwargs):
-        defaults = dict(fg_color=COLORS["bg_surface"], corner_radius=RADIUS_CARD,
-                         border_width=1, border_color=COLORS["border"])
-        defaults.update(kwargs)
-        return ctk.CTkFrame(parent, **defaults)
-
-    def _label(self, parent, text, size=13, weight="normal", color=None, **kwargs):
+    def _label(self, parent, text, size=12, weight="normal", color=None, **kwargs):
         return ctk.CTkLabel(
             parent, text=text,
             font=ctk.CTkFont(family=FONT, size=size, weight=weight),
@@ -430,227 +433,275 @@ class AudioDownloaderApp:
 
     def _entry(self, parent, placeholder="", **kwargs):
         defaults = dict(
-            placeholder_text=placeholder, height=38, corner_radius=RADIUS_INPUT,
+            placeholder_text=placeholder, height=32, corner_radius=RADIUS_INPUT,
             fg_color=COLORS["bg_input"], border_width=1, border_color=COLORS["border"],
             text_color=COLORS["text"], font=ctk.CTkFont(family=FONT, size=12),
         )
         defaults.update(kwargs)
         return ctk.CTkEntry(parent, **defaults)
 
-    def _button(self, parent, text, command, kind="primary", height=38, width=120, **kwargs):
+    def _button(self, parent, text, command, kind="primary", height=32, width=110, **kwargs):
         styles = {
             "primary": dict(
                 fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"],
                 text_color="#FFFFFF", border_width=0,
             ),
             "secondary": dict(
-                fg_color="transparent", hover_color=COLORS["bg_input"],
+                fg_color=COLORS["bg_input"], hover_color=COLORS["bg_surface"],
                 text_color=COLORS["text"], border_width=1, border_color=COLORS["border_strong"],
             ),
             "ghost": dict(
-                fg_color="transparent", hover_color=COLORS["bg_surface_alt"],
+                fg_color="transparent", hover_color=COLORS["bg_surface"],
                 text_color=COLORS["text_secondary"], border_width=0,
             ),
         }
         style = styles.get(kind, styles["primary"])
         return ctk.CTkButton(
             parent, text=text, command=command, width=width, height=height,
-            corner_radius=RADIUS_BTN, font=ctk.CTkFont(family=FONT, size=13, weight="bold"),
+            corner_radius=RADIUS_BTN, font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
             **style, **kwargs,
         )
 
+    def _groupbox(self, parent, title):
+        """A plain bordered section with a small caption label — the
+        classic 'groupbox' look, used instead of floating drop-shadow cards."""
+        frame = ctk.CTkFrame(
+            parent, fg_color=COLORS["bg_surface"], corner_radius=RADIUS_PANEL,
+            border_width=1, border_color=COLORS["border"],
+        )
+        cap = self._label(
+            frame, title.upper(), size=10, weight="bold", color=COLORS["text_muted"]
+        )
+        cap.pack(anchor="w", padx=PAD_GROUP, pady=(10, 6))
+        sep = ctk.CTkFrame(frame, height=1, fg_color=COLORS["border"])
+        sep.pack(fill="x", padx=PAD_GROUP)
+        body = ctk.CTkFrame(frame, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=PAD_GROUP, pady=(10, PAD_GROUP))
+        return frame, body
+
     # ------------------------------------------------------------------
     def build_ui(self):
-        self.root.grid_rowconfigure(0, weight=1)
+        self._build_menu_bar()
+
+        self.root.grid_rowconfigure(1, weight=1)
         self.root.grid_columnconfigure(0, weight=1)
 
-        outer = ctk.CTkFrame(self.root, fg_color="transparent")
-        outer.grid(row=0, column=0, sticky="nsew", padx=PAD_OUTER, pady=PAD_OUTER)
-        outer.grid_columnconfigure(0, weight=1)
-        outer.grid_rowconfigure(4, weight=1)  # log card row grows/shrinks with the window
+        self._build_header()
+        self._build_main_area()
+        self._build_action_bar()
+        self._build_status_bar()
 
-        self._build_header(outer)
-        self._build_source_card(outer)
-        self._build_output_card(outer)
-        self._build_actions(outer)
-        self._build_log_card(outer)
-        self._build_footer(outer)
-
-        self.log("Ready. Paste a link and hit Download.", "info")
+        self.log("Ready. Paste a link and click Download.", "info")
 
     # ------------------------------------------------------------------
-    def _build_header(self, parent):
-        header = ctk.CTkFrame(parent, fg_color="transparent")
-        header.grid(row=0, column=0, sticky="ew", pady=(0, GAP + 6))
-        header.grid_columnconfigure(1, weight=1)
+    def _build_menu_bar(self):
+        menubar = tk.Menu(self.root)
 
-        if self.icon_header is not None:
-            ctk.CTkLabel(header, image=self.icon_header, text="").grid(
-                row=0, column=0, rowspan=2, padx=(0, 14), sticky="w"
-            )
+        file_menu = tk.Menu(menubar, tearoff=False)
+        file_menu.add_command(label="Open Output Folder", command=self.open_folder)
+        file_menu.add_separator()
+        file_menu.add_command(label="Exit", command=self.root.quit)
+        menubar.add_cascade(label="File", menu=file_menu)
 
-        title_box = ctk.CTkFrame(header, fg_color="transparent")
-        title_box.grid(row=0, column=1, sticky="w")
-        self._label(title_box, "Audio Downloader", size=20, weight="bold").pack(anchor="w")
-        self._label(
-            title_box, "YouTube to MP3 — fast, clean, and simple",
-            size=12, color=COLORS["text_secondary"]
-        ).pack(anchor="w")
-
-        appearance = ctk.CTkSegmentedButton(
-            header, values=["Light", "Dark"], command=self._on_appearance_change,
-            width=140, height=32, corner_radius=RADIUS_PILL,
-            fg_color=COLORS["bg_input"], selected_color=COLORS["accent"],
-            selected_hover_color=COLORS["accent_hover"], unselected_hover_color=COLORS["bg_surface_alt"],
-            text_color=COLORS["text_secondary"], font=ctk.CTkFont(family=FONT, size=12, weight="bold"),
+        view_menu = tk.Menu(menubar, tearoff=False)
+        view_menu.add_radiobutton(
+            label="Light Mode", variable=self.theme_var, value="Light",
+            command=lambda: self._on_appearance_change("Light"),
         )
-        appearance.set("Dark")
-        appearance.grid(row=0, column=2, sticky="e")
+        view_menu.add_radiobutton(
+            label="Dark Mode", variable=self.theme_var, value="Dark",
+            command=lambda: self._on_appearance_change("Dark"),
+        )
+        menubar.add_cascade(label="View", menu=view_menu)
+
+        help_menu = tk.Menu(menubar, tearoff=False)
+        help_menu.add_command(label="About", command=self._show_about)
+        menubar.add_cascade(label="Help", menu=help_menu)
+
+        self.root.configure(menu=menubar)
+
+    def _show_about(self):
+        self.log(f"Audio Downloader v{APP_VERSION} — by mintdangw", "info")
 
     def _on_appearance_change(self, value: str):
         ctk.set_appearance_mode(value)
         self._refresh_log_tag_colors()
 
     # ------------------------------------------------------------------
-    def _build_source_card(self, parent):
-        card = self._card(parent)
-        card.grid(row=1, column=0, sticky="ew", pady=(0, GAP))
-        card.grid_columnconfigure(0, weight=1)
-
-        inner = ctk.CTkFrame(card, fg_color="transparent")
-        inner.pack(fill="x", padx=PAD_CARD, pady=PAD_CARD)
-        inner.grid_columnconfigure(0, weight=1)
-
-        self._label(inner, "YouTube URL or playlist link", size=13, weight="bold").grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8)
+    def _build_header(self):
+        header = ctk.CTkFrame(
+            self.root, fg_color=COLORS["bg_header"], corner_radius=0,
+            border_width=0, height=48,
         )
+        header.grid(row=0, column=0, sticky="ew")
+        header.grid_propagate(False)
+        header.grid_columnconfigure(1, weight=1)
 
-        self.url_entry = self._entry(inner, placeholder="https://youtube.com/watch?v=…")
-        self.url_entry.grid(row=1, column=0, sticky="ew", padx=(0, 10))
+        if self.icon_header is not None:
+            ctk.CTkLabel(header, image=self.icon_header, text="").grid(
+                row=0, column=0, padx=(PAD_OUTER, 8), pady=8
+            )
+        self._label(header, "Audio Downloader", size=14, weight="bold").grid(
+            row=0, column=1, sticky="w"
+        )
+        self._label(
+            header, f"v{APP_VERSION}", size=11, color=COLORS["text_muted"]
+        ).grid(row=0, column=2, sticky="e", padx=(0, PAD_OUTER))
 
-        self._button(inner, "Paste", self.paste_url, kind="secondary", width=90, height=38).grid(
+        rule = ctk.CTkFrame(self.root, height=1, fg_color=COLORS["border"], corner_radius=0)
+        rule.grid(row=0, column=0, sticky="sew")
+
+    # ------------------------------------------------------------------
+    def _build_main_area(self):
+        main = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
+        main.grid(row=1, column=0, sticky="nsew", padx=PAD_OUTER, pady=(PAD_OUTER, GAP))
+        main.grid_rowconfigure(0, weight=1)
+        main.grid_columnconfigure(0, minsize=SIDEBAR_WIDTH, weight=0)
+        main.grid_columnconfigure(1, weight=0)
+        main.grid_columnconfigure(2, weight=1)
+
+        self._build_sidebar(main)
+
+        divider = ctk.CTkFrame(main, width=1, fg_color=COLORS["border"], corner_radius=0)
+        divider.grid(row=0, column=1, sticky="ns", padx=GAP)
+
+        self._build_content(main)
+
+    # ------------------------------------------------------------------
+    def _build_sidebar(self, parent):
+        sidebar = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=0)
+        sidebar.grid(row=0, column=0, sticky="nsew")
+        sidebar.grid_columnconfigure(0, weight=1)
+
+        # Audio quality
+        quality_frame, quality_body = self._groupbox(sidebar, "Audio Quality")
+        quality_frame.grid(row=0, column=0, sticky="ew", pady=(0, GAP))
+        self._label(quality_body, "MP3 bitrate (kbps)", size=12).pack(anchor="w", pady=(0, 6))
+        self.quality_combo = ctk.CTkComboBox(
+            quality_body, values=["128", "160", "192", "256", "320"], height=32,
+            corner_radius=RADIUS_INPUT, fg_color=COLORS["bg_input"], border_color=COLORS["border"],
+            border_width=1, button_color=COLORS["accent"], button_hover_color=COLORS["accent_hover"],
+            dropdown_fg_color=COLORS["bg_surface"], text_color=COLORS["text"],
+            font=ctk.CTkFont(family=FONT, size=12), state="readonly",
+        )
+        self.quality_combo.set("192")
+        self.quality_combo.pack(fill="x")
+
+        # Output folder
+        output_frame, output_body = self._groupbox(sidebar, "Output Folder")
+        output_frame.grid(row=1, column=0, sticky="ew", pady=(0, GAP))
+        self.output_entry = self._entry(output_body, placeholder="Destination folder…")
+        self.output_entry.pack(fill="x", pady=(0, 8))
+        self._button(
+            output_body, "Browse…", self.browse_folder, kind="secondary", height=30
+        ).pack(fill="x")
+
+        # Status summary (idle/downloading state lives here too, next to
+        # the settings that drive it)
+        status_frame, status_body = self._groupbox(sidebar, "Status")
+        status_frame.grid(row=2, column=0, sticky="ew")
+
+        row = ctk.CTkFrame(status_body, fg_color="transparent")
+        row.pack(fill="x")
+        self.status_dot = self._label(row, "●", size=11, color=COLORS["text_muted"])
+        self.status_dot.pack(side="left", padx=(0, 6))
+        self.status_label = self._label(row, "Idle", size=12, color=COLORS["text_secondary"])
+        self.status_label.pack(side="left")
+
+        self.progress_bar = ctk.CTkProgressBar(
+            status_body, height=6, corner_radius=RADIUS_INPUT,
+            fg_color=COLORS["bg_input"], progress_color=COLORS["accent"],
+        )
+        self.progress_bar.set(0)
+        self.progress_bar.pack(fill="x", pady=(10, 0))
+
+    # ------------------------------------------------------------------
+    def _build_content(self, parent):
+        content = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=0)
+        content.grid(row=0, column=2, sticky="nsew")
+        content.grid_columnconfigure(0, weight=1)
+        content.grid_rowconfigure(1, weight=1)
+
+        # Source
+        source_frame, source_body = self._groupbox(content, "Video Source")
+        source_frame.grid(row=0, column=0, sticky="ew", pady=(0, GAP))
+        source_body.grid_columnconfigure(0, weight=1)
+
+        self._label(source_body, "YouTube URL or playlist link", size=12).grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 6)
+        )
+        self.url_entry = self._entry(source_body, placeholder="https://youtube.com/watch?v=…")
+        self.url_entry.grid(row=1, column=0, sticky="ew", padx=(0, 8))
+        self._button(source_body, "Paste", self.paste_url, kind="secondary", width=80, height=32).grid(
             row=1, column=1, sticky="e"
         )
 
         self.playlist_var = ctk.BooleanVar()
         ctk.CTkCheckBox(
-            inner, text="Download entire playlist", variable=self.playlist_var,
+            source_body, text="Download entire playlist", variable=self.playlist_var,
             font=ctk.CTkFont(family=FONT, size=12), text_color=COLORS["text_secondary"],
             fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"],
             border_color=COLORS["border_strong"], checkmark_color="#FFFFFF",
-        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(14, 0))
+            corner_radius=RADIUS_INPUT,
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
 
-    # ------------------------------------------------------------------
-    def _build_output_card(self, parent):
-        card = self._card(parent)
-        card.grid(row=2, column=0, sticky="ew", pady=(0, GAP))
-        card.grid_columnconfigure(0, weight=0)
-        card.grid_columnconfigure(1, weight=1)
-
-        inner = ctk.CTkFrame(card, fg_color="transparent")
-        inner.pack(fill="x", padx=PAD_CARD, pady=PAD_CARD)
-        inner.grid_columnconfigure(0, weight=0, minsize=150)
-        inner.grid_columnconfigure(1, weight=1)
-
-        # Quality
-        quality_box = ctk.CTkFrame(inner, fg_color="transparent")
-        quality_box.grid(row=0, column=0, sticky="nw", padx=(0, 20))
-        self._label(quality_box, "MP3 bitrate", size=13, weight="bold").pack(anchor="w", pady=(0, 8))
-        self.quality_combo = ctk.CTkComboBox(
-            quality_box, values=["128", "160", "192", "256", "320"], width=130, height=38,
-            corner_radius=RADIUS_INPUT, fg_color=COLORS["bg_input"], border_color=COLORS["border"],
-            button_color=COLORS["accent"], button_hover_color=COLORS["accent_hover"],
-            dropdown_fg_color=COLORS["bg_surface"], text_color=COLORS["text"],
-            font=ctk.CTkFont(family=FONT, size=12), state="readonly",
+        # Activity log (built directly rather than via _groupbox, since its
+        # header row needs an extra "Clear" button alongside the caption)
+        log_frame = ctk.CTkFrame(
+            content, fg_color=COLORS["bg_surface"], corner_radius=RADIUS_PANEL,
+            border_width=1, border_color=COLORS["border"],
         )
-        self.quality_combo.set("192")
-        self.quality_combo.pack(anchor="w")
-        self._label(quality_box, "kbps", size=11, color=COLORS["text_muted"]).pack(anchor="w", pady=(4, 0))
+        log_frame.grid(row=1, column=0, sticky="nsew")
 
-        # Output folder
-        output_box = ctk.CTkFrame(inner, fg_color="transparent")
-        output_box.grid(row=0, column=1, sticky="nsew")
-        output_box.grid_columnconfigure(0, weight=1)
-        self._label(output_box, "Save to folder", size=13, weight="bold").grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8)
-        )
-        self.output_entry = self._entry(output_box, placeholder="Choose a destination folder…")
-        self.output_entry.grid(row=1, column=0, sticky="ew", padx=(0, 10))
-        self._button(output_box, "Browse", self.browse_folder, kind="secondary", width=90, height=38).grid(
-            row=1, column=1, sticky="e"
-        )
-
-    # ------------------------------------------------------------------
-    def _build_actions(self, parent):
-        box = ctk.CTkFrame(parent, fg_color="transparent")
-        box.grid(row=3, column=0, sticky="ew", pady=(0, GAP))
-        box.grid_columnconfigure(0, weight=1)
-
-        self.download_btn = self._button(
-            box, "Download Audio", self.start_download, kind="primary", height=48
-        )
-        self.download_btn.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-
-        row2 = ctk.CTkFrame(box, fg_color="transparent")
-        row2.grid(row=1, column=0, sticky="ew")
-        row2.grid_columnconfigure(0, weight=1)
-        row2.grid_columnconfigure(1, weight=1)
-
-        self._button(row2, "Open Folder", self.open_folder, kind="secondary", height=36).grid(
-            row=0, column=0, sticky="ew", padx=(0, 8)
-        )
-        self._button(row2, "Exit", self.root.quit, kind="ghost", height=36).grid(
-            row=0, column=1, sticky="ew", padx=(8, 0)
-        )
-
-        # Status pill + progress bar, updated live during downloads.
-        status_row = ctk.CTkFrame(box, fg_color="transparent")
-        status_row.grid(row=2, column=0, sticky="ew", pady=(14, 0))
-        status_row.grid_columnconfigure(1, weight=1)
-
-        self.status_dot = self._label(status_row, "●", size=11, color=COLORS["text_muted"])
-        self.status_dot.grid(row=0, column=0, padx=(0, 6))
-        self.status_label = self._label(
-            status_row, "Idle", size=12, color=COLORS["text_secondary"]
-        )
-        self.status_label.grid(row=0, column=1, sticky="w")
-
-        self.progress_bar = ctk.CTkProgressBar(
-            box, height=8, corner_radius=RADIUS_PILL,
-            fg_color=COLORS["bg_input"], progress_color=COLORS["accent"],
-        )
-        self.progress_bar.set(0)
-        self.progress_bar.grid(row=3, column=0, sticky="ew", pady=(10, 0))
-
-    # ------------------------------------------------------------------
-    def _build_log_card(self, parent):
-        card = self._card(parent)
-        card.grid(row=4, column=0, sticky="nsew")
-        card.grid_columnconfigure(0, weight=1)
-        card.grid_rowconfigure(1, weight=1)
-
-        header_row = ctk.CTkFrame(card, fg_color="transparent")
-        header_row.grid(row=0, column=0, sticky="ew", padx=PAD_CARD, pady=(PAD_CARD, 8))
+        header_row = ctk.CTkFrame(log_frame, fg_color="transparent")
+        header_row.pack(fill="x", padx=PAD_GROUP, pady=(10, 6))
         header_row.grid_columnconfigure(0, weight=1)
-        self._label(header_row, "Activity log", size=13, weight="bold").grid(row=0, column=0, sticky="w")
-        self._button(header_row, "Clear", self.clear_log, kind="ghost", width=70, height=28).grid(
+        cap = self._label(header_row, "ACTIVITY LOG", size=10, weight="bold", color=COLORS["text_muted"])
+        cap.grid(row=0, column=0, sticky="w")
+        self._button(header_row, "Clear", self.clear_log, kind="ghost", width=60, height=24).grid(
             row=0, column=1, sticky="e"
         )
+        sep = ctk.CTkFrame(log_frame, height=1, fg_color=COLORS["border"])
+        sep.pack(fill="x", padx=PAD_GROUP)
 
         self.log_text = ctk.CTkTextbox(
-            card, corner_radius=RADIUS_INPUT, wrap="word",
+            log_frame, corner_radius=RADIUS_INPUT, wrap="word",
             font=ctk.CTkFont(family=MONO, size=12),
             fg_color=COLORS["log_bg"], border_width=1, border_color=COLORS["log_border"],
             text_color=COLORS["text_secondary"], activate_scrollbars=True,
         )
-        self.log_text.grid(row=1, column=0, sticky="nsew", padx=PAD_CARD, pady=(0, PAD_CARD))
+        self.log_text.pack(fill="both", expand=True, padx=PAD_GROUP, pady=(8, PAD_GROUP))
         self._configure_log_tags()
 
-    def _build_footer(self, parent):
+    # ------------------------------------------------------------------
+    def _build_action_bar(self):
+        bar = ctk.CTkFrame(self.root, fg_color="transparent", corner_radius=0)
+        bar.grid(row=2, column=0, sticky="ew", padx=PAD_OUTER, pady=(0, GAP))
+        bar.grid_columnconfigure(0, weight=1)
+
+        self.download_btn = self._button(
+            bar, "Download Audio", self.start_download, kind="primary", height=38
+        )
+        self.download_btn.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+
+        self._button(bar, "Open Folder", self.open_folder, kind="secondary", height=38, width=130).grid(
+            row=0, column=1, sticky="e"
+        )
+
+    def _build_status_bar(self):
+        bar = ctk.CTkFrame(
+            self.root, fg_color=COLORS["bg_statusbar"], corner_radius=0, height=26,
+        )
+        bar.grid(row=3, column=0, sticky="ew")
+        bar.grid_propagate(False)
+        bar.grid_columnconfigure(0, weight=1)
+
+        rule = ctk.CTkFrame(self.root, height=1, fg_color=COLORS["border"], corner_radius=0)
+        rule.grid(row=3, column=0, sticky="new")
+
         self._label(
-            parent, f"Audio Downloader  ·  v{APP_VERSION}  ·  by mintdangw",
-            size=11, color=COLORS["text_muted"],
-        ).grid(row=5, column=0, pady=(GAP, 0))
+            bar, "Audio Downloader  ·  by mintdangw", size=10, color=COLORS["text_muted"]
+        ).grid(row=0, column=0, sticky="w", padx=PAD_OUTER)
 
     # ------------------------------------------------------------------
     # Log helpers
