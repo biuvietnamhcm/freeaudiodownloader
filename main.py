@@ -219,6 +219,8 @@ class DLWorker(threading.Thread):
         log_callback: Callable[[str, str], None],
         progress_callback: Callable[[float], None],
         ffmpeg_dir: Optional[Path],
+        mode: str = "audio",
+        video_height: Optional[int] = None,
     ):
         super().__init__(daemon=True)
         self.url = url.strip()
@@ -228,6 +230,8 @@ class DLWorker(threading.Thread):
         self.log_callback = log_callback
         self.progress_callback = progress_callback
         self.ffmpeg_dir = ffmpeg_dir
+        self.mode = mode  # "audio" or "video"
+        self.video_height = video_height
 
     def run(self) -> None:
         self.save_dir.mkdir(parents=True, exist_ok=True)
@@ -261,10 +265,12 @@ class DLWorker(threading.Thread):
                     )
             elif status == "finished":
                 self.progress_callback(1.0)
-                self.log_callback("Download finished — converting to MP3…", "accent")
+                if self.mode == "video":
+                    self.log_callback("Download finished — merging video and audio…", "accent")
+                else:
+                    self.log_callback("Download finished — converting to MP3…", "accent")
 
-        ydl_opts: Dict[str, Any] = {
-            "format": "bestaudio/best",
+        base_opts: Dict[str, Any] = {
             "outtmpl": str(self.save_dir / "%(title)s.%(ext)s"),
             "noplaylist": not self.as_playlist,
             "ignoreerrors": True,
@@ -273,17 +279,31 @@ class DLWorker(threading.Thread):
             "retries": 10,
             "fragment_retries": 10,
             "restrictfilenames": True,
-            "postprocessors": [
-                {
-                    "key": "FFmpegExtractAudio",
-                    "preferredcodec": "mp3",
-                    "preferredquality": str(self.bitrate),
-                }
-            ],
             "extractor_args": {"youtube": {"player_client": "android"}},
-            "postprocessor_args": ["-vn"],
-            "final_ext": "mp3",
         }
+
+        if self.mode == "video":
+            height_filter = f"[height<={self.video_height}]" if self.video_height else ""
+            ydl_opts: Dict[str, Any] = {
+                **base_opts,
+                "format": f"bestvideo{height_filter}+bestaudio/best{height_filter}",
+                "merge_output_format": "mp4",
+            }
+        else:
+            ydl_opts = {
+                **base_opts,
+                "format": "bestaudio/best",
+                "postprocessors": [
+                    {
+                        "key": "FFmpegExtractAudio",
+                        "preferredcodec": "mp3",
+                        "preferredquality": str(self.bitrate),
+                    }
+                ],
+                "postprocessor_args": ["-vn"],
+                "final_ext": "mp3",
+            }
+
         if self.ffmpeg_dir:
             ydl_opts["ffmpeg_location"] = str(self.ffmpeg_dir)
 
@@ -527,6 +547,20 @@ class AudioDownloaderApp:
         ctk.set_appearance_mode(value)
         self._refresh_log_tag_colors()
 
+    def _on_mode_change(self, value: str):
+        is_video = value == "Video + Audio"
+        self.current_mode = "video" if is_video else "audio"
+        if is_video:
+            self.quality_label.configure(text="Video resolution")
+            self.quality_combo.pack_forget()
+            self.video_quality_combo.pack(fill="x")
+        else:
+            self.quality_label.configure(text="MP3 bitrate (kbps)")
+            self.video_quality_combo.pack_forget()
+            self.quality_combo.pack(fill="x")
+        if hasattr(self, "download_btn"):
+            self.download_btn.configure(text="Download Video" if is_video else "Download Audio")
+
     # ------------------------------------------------------------------
     def _build_header(self):
         header = ctk.CTkFrame(
@@ -573,10 +607,26 @@ class AudioDownloaderApp:
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_columnconfigure(0, weight=1)
 
-        # Audio quality
-        quality_frame, quality_body = self._groupbox(sidebar, "Audio Quality")
-        quality_frame.grid(row=0, column=0, sticky="ew", pady=(0, GAP))
-        self._label(quality_body, "MP3 bitrate (kbps)", size=12).pack(anchor="w", pady=(0, 6))
+        # Download mode — audio-only vs full video
+        mode_frame, mode_body = self._groupbox(sidebar, "Download Mode")
+        mode_frame.grid(row=0, column=0, sticky="ew", pady=(0, GAP))
+        self.mode_switch = ctk.CTkSegmentedButton(
+            mode_body, values=["Audio Only", "Video + Audio"],
+            command=self._on_mode_change, height=32, corner_radius=RADIUS_INPUT,
+            fg_color=COLORS["bg_input"], selected_color=COLORS["accent"],
+            selected_hover_color=COLORS["accent_hover"], unselected_color=COLORS["bg_input"],
+            unselected_hover_color=COLORS["bg_surface"], text_color=COLORS["text"],
+            font=ctk.CTkFont(family=FONT, size=12),
+        )
+        self.mode_switch.set("Audio Only")
+        self.mode_switch.pack(fill="x")
+        self.current_mode = "audio"  # "audio" or "video"
+
+        # Quality — shows MP3 bitrate in audio mode, resolution in video mode
+        quality_frame, quality_body = self._groupbox(sidebar, "Quality")
+        quality_frame.grid(row=1, column=0, sticky="ew", pady=(0, GAP))
+        self.quality_label = self._label(quality_body, "MP3 bitrate (kbps)", size=12)
+        self.quality_label.pack(anchor="w", pady=(0, 6))
         self.quality_combo = ctk.CTkComboBox(
             quality_body, values=["128", "160", "192", "256", "320"], height=32,
             corner_radius=RADIUS_INPUT, fg_color=COLORS["bg_input"], border_color=COLORS["border"],
@@ -586,10 +636,19 @@ class AudioDownloaderApp:
         )
         self.quality_combo.set("192")
         self.quality_combo.pack(fill="x")
+        self.video_quality_combo = ctk.CTkComboBox(
+            quality_body, values=["360p", "480p", "720p", "1080p", "Best available"], height=32,
+            corner_radius=RADIUS_INPUT, fg_color=COLORS["bg_input"], border_color=COLORS["border"],
+            border_width=1, button_color=COLORS["accent"], button_hover_color=COLORS["accent_hover"],
+            dropdown_fg_color=COLORS["bg_surface"], text_color=COLORS["text"],
+            font=ctk.CTkFont(family=FONT, size=12), state="readonly",
+        )
+        self.video_quality_combo.set("1080p")
+        # Not packed yet — swapped in for quality_combo when video mode is selected.
 
         # Output folder
         output_frame, output_body = self._groupbox(sidebar, "Output Folder")
-        output_frame.grid(row=1, column=0, sticky="ew", pady=(0, GAP))
+        output_frame.grid(row=2, column=0, sticky="ew", pady=(0, GAP))
         self.output_entry = self._entry(output_body, placeholder="Destination folder…")
         self.output_entry.pack(fill="x", pady=(0, 8))
         self._button(
@@ -599,7 +658,7 @@ class AudioDownloaderApp:
         # Status summary (idle/downloading state lives here too, next to
         # the settings that drive it)
         status_frame, status_body = self._groupbox(sidebar, "Status")
-        status_frame.grid(row=2, column=0, sticky="ew")
+        status_frame.grid(row=3, column=0, sticky="ew")
 
         row = ctk.CTkFrame(status_body, fg_color="transparent")
         row.pack(fill="x")
@@ -777,8 +836,15 @@ class AudioDownloaderApp:
     def start_download(self):
         url = self.url_entry.get().strip()
         output_dir = self.output_entry.get() or str(Path.cwd())
-        bitrate = int(self.quality_combo.get())
         as_playlist = self.playlist_var.get()
+        mode = self.current_mode
+
+        bitrate = int(self.quality_combo.get())
+        video_height: Optional[int] = None
+        if mode == "video":
+            res = self.video_quality_combo.get()
+            if res != "Best available":
+                video_height = int(res.rstrip("p"))
 
         if not url:
             self.log("Please enter a YouTube URL first.", "error")
@@ -788,14 +854,26 @@ class AudioDownloaderApp:
             self.log("A download is already in progress — please wait.", "error")
             return
 
-        self.download_btn.configure(state="disabled", text="Downloading…")
+        busy_text = "Downloading…"
+        self.download_btn.configure(state="disabled", text=busy_text)
         self.set_status("Downloading…", "accent")
         self.set_progress(0)
 
         self.log("Starting download…", "accent")
         self.log(f"URL: {url}", "info")
         self.log(f"Output: {output_dir}", "info")
-        self.log(f"Quality: {bitrate} kbps  ·  Playlist: {'Yes' if as_playlist else 'No'}", "info")
+        if mode == "video":
+            self.log(
+                f"Mode: Video (MP4)  ·  Resolution: {self.video_quality_combo.get()}"
+                f"  ·  Playlist: {'Yes' if as_playlist else 'No'}",
+                "info",
+            )
+        else:
+            self.log(
+                f"Mode: Audio (MP3)  ·  Quality: {bitrate} kbps"
+                f"  ·  Playlist: {'Yes' if as_playlist else 'No'}",
+                "info",
+            )
 
         self.worker = DLWorker(
             url=url,
@@ -805,6 +883,8 @@ class AudioDownloaderApp:
             log_callback=self.log,
             progress_callback=self.set_progress,
             ffmpeg_dir=self.ffmpeg_dir,
+            mode=mode,
+            video_height=video_height,
         )
         self.worker.start()
         self.monitor_download()
@@ -813,7 +893,8 @@ class AudioDownloaderApp:
         if self.worker and self.worker.is_alive():
             self.root.after(400, self.monitor_download)
         else:
-            self.download_btn.configure(state="normal", text="Download Audio")
+            idle_text = "Download Video" if self.current_mode == "video" else "Download Audio"
+            self.download_btn.configure(state="normal", text=idle_text)
             self.set_status("Ready for next download", "success")
             self.root.after(2500, lambda: (self.set_status("Idle", "text_muted"), self.set_progress(0)))
 
