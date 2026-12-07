@@ -5,7 +5,7 @@
   <Package
       Name="YTB Audio Downloader"
       Manufacturer="mintdangw"
-      Version="1.0.0.0"
+      Version="1.0.7.0"
       UpgradeCode="{D5C58ED1-8995-44AC-9C8C-123456789ABC}"
       Scope="perMachine"
       Compressed="yes">

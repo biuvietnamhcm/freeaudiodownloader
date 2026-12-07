@@ -24,7 +24,8 @@ and [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 Download the latest build for your platform from the
 [Releases](../../releases) page:
 
-- **Windows** — run the `.msi` installer
+- **Windows** — run the `.msi` installer, or extract the portable ZIP and run
+  `YTB-Audio-Downloader.exe` from the extracted folder
 - **Linux** — extract the `.tar.gz` and run `YTB-Audio-Downloader`, or use
   the `.AppImage` if one is provided
 
@@ -100,7 +101,7 @@ YTB-Audio-Downloader.spec      PyInstaller build spec (canonical — used by the
 product.wxs / Installer.wixproj  WiX definition for the Windows .msi
 packaging/                     AppImage desktop entry + AppRun launcher
 Makefile                       Build entry point (see `make help`)
-.github/workflows/build.yml    CI: builds the .msi and Linux app on tagged releases
+.github/workflows/build.yml    CI: builds the Windows MSI and portable ZIP on tagged releases
 ```
 
 ## License

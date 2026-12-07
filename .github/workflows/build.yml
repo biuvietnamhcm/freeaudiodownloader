@@ -26,9 +26,19 @@ jobs:
         with:
           name: YTB-Audio-Downloader-windows-msi
           path: bin/**/*.msi
+          if-no-files-found: error
 
-  # Only runs when the trigger was an actual "vX.Y.Z" tag push (not a manual
-  # workflow_dispatch run), and only after both builds above have succeeded.
+      - name: Package portable Windows app
+        shell: pwsh
+        run: Compress-Archive -LiteralPath dist/YTB-Audio-Downloader -DestinationPath dist/YTB-Audio-Downloader-windows-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTB-Audio-Downloader-windows-portable
+          path: dist/YTB-Audio-Downloader-windows-x64.zip
+          if-no-files-found: error
+
+  # Publish after the Windows build succeeds on a version tag.
   release:
     needs: [windows-msi]
     if: startsWith(github.ref, 'refs/tags/v')
@@ -44,7 +54,7 @@ jobs:
       - name: Collect release files
         run: |
           mkdir -p release-files
-          find artifacts -type f \( -name "*.msi" -o -name "*.tar.gz" -o -name "*.AppImage" \) \
+          find artifacts -type f \( -name "*.msi" -o -name "*.zip" \) \
             -exec cp {} release-files/ \;
           echo "Files that will be attached to the release:"
           ls -la release-files

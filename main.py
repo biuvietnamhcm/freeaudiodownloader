@@ -32,7 +32,7 @@ ctk.set_appearance_mode("Light")
 ctk.set_default_color_theme("blue")  # base theme; overridden by COLORS below
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.0.7"
 
 
 def _font_family() -> str:
@@ -278,7 +278,6 @@ class DLWorker(threading.Thread):
             "concurrent_fragment_downloads": 5,
             "retries": 10,
             "fragment_retries": 10,
-            "restrictfilenames": True,
             "extractor_args": {"youtube": {"player_client": "android"}},
         }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.7
+
+### Fixed
+- Preserve Vietnamese accents and other Unicode characters in downloaded audio
+  and video filenames.
+
+### Added
+- Publish a portable Windows ZIP containing the EXE and its bundled dependencies.
+
 ## Unreleased
 
 ### Changed
